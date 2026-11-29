@@ -17,7 +17,7 @@ cases to a human expert**.
 
 - [x] Patient/lesion-level data splits (no data leakage)
 - [x] Baseline classifier on top of pretrained foundation-model embeddings
-- [ ] Probability calibration (reliability diagrams, temperature scaling)
+- [x] Probability calibration (reliability diagrams, temperature scaling, prior shift)
 - [ ] Selective prediction: risk–coverage curves and a "defer" option
 - [ ] Evaluation under distribution shift and across skin-tone subgroups
 - [ ] Interactive demo and model card
@@ -43,7 +43,7 @@ directly in Google Colab, where it downloads the data and installs the project i
 | [01 · Data exploration](notebooks/01_data_exploration.ipynb) | Class imbalance, label quality, images per lesion (data leakage), patient demographics | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/martinamorales/skin-lesion-triage/blob/main/notebooks/01_data_exploration.ipynb) |
 | [02 · Embeddings](notebooks/02_embeddings.ipynb) | Turn every image into a vector with two frozen foundation models (DINOv2, BiomedCLIP); needs a GPU | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/martinamorales/skin-lesion-triage/blob/main/notebooks/02_embeddings.ipynb) |
 | [03 · Baseline classifier](notebooks/03_baseline.ipynb) | Logistic regression on the embeddings: regularisation chosen on validation, balanced accuracy, per-class recall, confusion matrices | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/martinamorales/skin-lesion-triage/blob/main/notebooks/03_baseline.ipynb) |
-| [04 · Calibration](notebooks/04_calibration.ipynb) | Is the model's confidence trustworthy? Reliability diagrams, ECE, temperature scaling, and the melanoma probability under class weighting | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/martinamorales/skin-lesion-triage/blob/main/notebooks/04_calibration.ipynb) |
+| [04 · Calibration](notebooks/04_calibration.ipynb) | Is the model's confidence trustworthy? Reliability diagrams, ECE, temperature scaling, and a prior shift that makes the melanoma probability honest | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/martinamorales/skin-lesion-triage/blob/main/notebooks/04_calibration.ipynb) |
 
 To run them locally instead: `uv sync --group notebooks`, then open the notebook in
 VS Code or Jupyter.
