@@ -59,6 +59,18 @@ def join_embeddings(
     return embeddings[positions]
 
 
+def make_baseline(C: float = 1.0) -> Pipeline:
+    """The baseline model, not yet trained: standardisation + logistic regression.
+
+    See `train_baseline` for why each piece is there. Having the untrained model
+    separately lets cross-validation train fresh copies of exactly the same model.
+    """
+    return make_pipeline(
+        StandardScaler(),
+        LogisticRegression(C=C, class_weight="balanced", max_iter=2000),
+    )
+
+
 def train_baseline(X_train: np.ndarray, y_train: Sequence[str], C: float = 1.0) -> Pipeline:
     """Fit standardisation + logistic regression on the training data.
 
@@ -72,11 +84,7 @@ def train_baseline(X_train: np.ndarray, y_train: Sequence[str], C: float = 1.0) 
       simpler model that is less likely to memorise the training set. It is
       chosen by comparing scores on the validation split.
     """
-    model = make_pipeline(
-        StandardScaler(),
-        LogisticRegression(C=C, class_weight="balanced", max_iter=2000),
-    )
-    return model.fit(X_train, y_train)
+    return make_baseline(C).fit(X_train, y_train)
 
 
 def evaluate(
