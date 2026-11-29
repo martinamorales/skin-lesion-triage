@@ -1,0 +1,42 @@
+{
+  "embedding_model": "dinov2",
+  "classifier": {
+    "type": "StandardScaler + LogisticRegression(class_weight='balanced')",
+    "C": 0.01
+  },
+  "trained_on": "train split only",
+  "n_train_images": 7018,
+  "classes": [
+    "akiec",
+    "bcc",
+    "bkl",
+    "df",
+    "mel",
+    "nv",
+    "vasc"
+  ],
+  "train_class_counts": {
+    "akiec": 231,
+    "bcc": 366,
+    "bkl": 761,
+    "df": 80,
+    "mel": 787,
+    "nv": 4699,
+    "vasc": 94
+  },
+  "temperature": 1.2424123872564294,
+  "referral": {
+    "rule": "refer if sum of probabilities of cancer_classes >= threshold",
+    "cancer_classes": [
+      "mel",
+      "bcc",
+      "akiec"
+    ],
+    "target_sensitivity": 0.95,
+    "threshold": 0.07298723293718766
+  },
+  "input_sha256": {
+    "metadata": "de17ec44cb25ea9c3f6378ba18d69224c740afd62e86ec2edc6a894d6aa663d3",
+    "embeddings": "3dfb0c04bb9174d45b729c6e321c46d07b50c78b7fa4a3285360a1a86a8d3bba"
+  }
+}
