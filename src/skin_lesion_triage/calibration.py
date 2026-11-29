@@ -54,6 +54,32 @@ def apply_temperature(logits: np.ndarray, T: float) -> np.ndarray:
     return softmax(np.asarray(logits, dtype=float) / T, axis=1)
 
 
+def shift_class_prior(logits: np.ndarray, prior: Sequence[float]) -> np.ndarray:
+    """Undo the effect of balanced class weights on the probabilities.
+
+    A model trained with `class_weight="balanced"` learns as if every class
+    were equally common. Bayes' rule says the probability of a class is
+    proportional to how well the image fits that class *times how common the
+    class is* (its prior). Adding log(prior) to the logits puts that second
+    factor back. Unlike temperature scaling, this **can change predictions**:
+    rare classes need more evidence to win.
+
+    Args:
+        logits: One row per image, one column per class.
+        prior: How common each class is, in the same column order. Counts or
+            proportions both work (only the ratios matter). Use the training
+            class counts to get probabilities for a population like the
+            training data.
+    """
+    logits = np.asarray(logits, dtype=float)
+    prior = np.asarray(prior, dtype=float)
+    if prior.shape != (logits.shape[1],):
+        raise ValueError(f"prior must have one value per class ({logits.shape[1]}), got {prior.shape}")
+    if not np.all(prior > 0):
+        raise ValueError(f"every class prior must be positive, got {prior}")
+    return logits + np.log(prior / prior.sum())
+
+
 def fit_temperature(logits: np.ndarray, labels: np.ndarray) -> float:
     """Find the temperature that makes the probabilities most honest.
 

@@ -13,7 +13,9 @@ from skin_lesion_triage.calibration import (
     fit_temperature,
     out_of_fold_logits,
     reliability_curve,
+    shift_class_prior,
 )
+from skin_lesion_triage.baseline import train_baseline
 
 
 def sample_labels(logits: np.ndarray, rng: np.random.Generator) -> np.ndarray:
@@ -165,3 +167,71 @@ def test_out_of_fold_logits_never_predict_a_lesion_seen_in_training():
     # photos of a lesion are spread across folds (leakage). 0.70 is far from both.
     accuracy = (classes[logits.argmax(axis=1)] == y).mean()
     assert accuracy < 0.70
+
+
+# ---------------------------------------------------------------------------
+# Prior shift: undo the effect of class weighting on the probabilities
+# ---------------------------------------------------------------------------
+
+
+def test_prior_shift_with_equal_priors_changes_nothing():
+    # Adding the same number to every logit of a row does not change softmax.
+    logits = np.random.default_rng(0).normal(size=(50, 4))
+
+    shifted = shift_class_prior(logits, [0.25, 0.25, 0.25, 0.25])
+
+    np.testing.assert_allclose(apply_temperature(shifted, 1.0), apply_temperature(logits, 1.0))
+
+
+def test_prior_shift_turns_likelihoods_into_bayes_posteriors():
+    # A model trained with balanced class weights behaves as if every class were
+    # equally common: its logits are log p(image | class) plus a per-row constant.
+    # Adding log(prior) must give exactly Bayes' rule: p(class | image) ∝ p(image | class) · prior.
+    rng = np.random.default_rng(1)
+    likelihood = rng.random((200, 3)) + 0.01
+    prior = np.array([0.7, 0.2, 0.1])
+    logits = np.log(likelihood) + rng.normal(size=(200, 1))  # arbitrary per-row constant
+
+    posterior = apply_temperature(shift_class_prior(logits, prior), 1.0)
+
+    expected = likelihood * prior / (likelihood * prior).sum(axis=1, keepdims=True)
+    np.testing.assert_allclose(posterior, expected)
+
+
+def test_prior_shift_accepts_counts_as_well_as_proportions():
+    logits = np.random.default_rng(2).normal(size=(10, 3))
+
+    from_counts = shift_class_prior(logits, [700, 200, 100])
+    from_shares = shift_class_prior(logits, [0.7, 0.2, 0.1])
+
+    np.testing.assert_allclose(apply_temperature(from_counts, 1.0), apply_temperature(from_shares, 1.0))
+
+
+def test_prior_shift_fixes_the_inflated_rare_class_of_a_balanced_model():
+    # End to end: a class-balanced baseline trained on 95% "nv" / 5% "mel" over-predicts
+    # melanoma. Shifted by the training class shares, its average melanoma probability
+    # on new data from the same population must come back to the real 5%.
+    rng = np.random.default_rng(3)
+
+    def sample(n_mel, n_nv):
+        X = np.vstack([rng.normal(loc=1.5, size=(n_mel, 2)), rng.normal(size=(n_nv, 2))])
+        return X, np.array(["mel"] * n_mel + ["nv"] * n_nv)
+
+    X_train, y_train = sample(100, 1900)
+    X_new, _ = sample(1000, 19000)
+    model = train_baseline(X_train, y_train)
+    logits = model.decision_function(X_new)
+    logits = np.column_stack([np.zeros_like(logits), logits])  # binary -> [mel, nv] columns
+    train_counts = [np.sum(y_train == c) for c in model.classes_]
+
+    raw = apply_temperature(logits, 1.0)[:, 0].mean()
+    shifted = apply_temperature(shift_class_prior(logits, train_counts), 1.0)[:, 0].mean()
+
+    assert raw > 0.15  # inflated: three times the real share or more
+    assert shifted == pytest.approx(0.05, abs=0.015)
+
+
+@pytest.mark.parametrize("prior", [[0.5, 0.5], [0.5, 0.0, 0.5], [0.5, -0.1, 0.6]])
+def test_prior_shift_rejects_invalid_priors(prior):
+    with pytest.raises(ValueError, match="prior"):
+        shift_class_prior(np.zeros((4, 3)), prior)
