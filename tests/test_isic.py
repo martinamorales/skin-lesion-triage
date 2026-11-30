@@ -38,8 +38,21 @@ def api_image(isic_id, clinical=None, size=4):
     }
 
 
+class FakeResponse(io.BytesIO):
+    """Bytes plus the `Content-Length` header the server announces."""
+
+    def __init__(self, content, announced_length=None):
+        super().__init__(content)
+        length = len(content) if announced_length is None else announced_length
+        self.headers = {"Content-Length": str(length)}
+
+
 def fake_urlopen(routes, calls=None):
-    """Serve `routes[url]` (bytes, or an Exception to raise) and record each request."""
+    """Serve `routes[url]` and record each request.
+
+    A route is bytes, an Exception to raise, or (bytes, announced_length) to
+    simulate a transfer cut short.
+    """
 
     def urlopen(request, timeout=None):
         url = request.full_url
@@ -48,7 +61,9 @@ def fake_urlopen(routes, calls=None):
         response = routes[url]
         if isinstance(response, Exception):
             raise response
-        return io.BytesIO(response)
+        if isinstance(response, tuple):
+            return FakeResponse(*response)
+        return FakeResponse(response)
 
     return urlopen
 
@@ -200,11 +215,14 @@ def test_cancer_labels_include_the_types_the_model_never_saw():
 # ---------------------------------------------------------------------------
 
 
-def image_table(sizes):
+def image_table(image_ids, api_size=999):
+    # `image_size` is what the ISIC API reports. It is deliberately wrong here: in the
+    # real archive it is stale (3,179 bytes smaller than the served files), so the
+    # download must not rely on it.
     return pd.DataFrame({
-        "image_id": list(sizes),
-        "image_url": [f"https://images.test/{i}.jpg" for i in sizes],
-        "image_size": list(sizes.values()),
+        "image_id": list(image_ids),
+        "image_url": [f"https://images.test/{i}.jpg" for i in image_ids],
+        "image_size": api_size,
     })
 
 
@@ -212,14 +230,37 @@ def test_download_writes_one_jpg_per_image(tmp_path, monkeypatch):
     routes = {"https://images.test/ISIC_1.jpg": b"abcd", "https://images.test/ISIC_2.jpg": b"xyz"}
     monkeypatch.setattr(isic.urllib.request, "urlopen", fake_urlopen(routes))
 
-    n = download_images(image_table({"ISIC_1": 4, "ISIC_2": 3}), tmp_path)
+    n = download_images(image_table(["ISIC_1", "ISIC_2"]), tmp_path)
 
     assert n == 2
     assert (tmp_path / "ISIC_1.jpg").read_bytes() == b"abcd"
     assert (tmp_path / "ISIC_2.jpg").read_bytes() == b"xyz"
 
 
+def test_the_size_reported_by_the_api_is_not_trusted(tmp_path, monkeypatch):
+    # Regression test: the ISIC API reports stale sizes. Checking against them made
+    # every real download fail.
+    routes = {"https://images.test/ISIC_1.jpg": b"abcd"}
+    monkeypatch.setattr(isic.urllib.request, "urlopen", fake_urlopen(routes))
+
+    assert download_images(image_table(["ISIC_1"], api_size=1), tmp_path) == 1
+    assert (tmp_path / "ISIC_1.jpg").read_bytes() == b"abcd"
+
+
+def test_a_transfer_cut_short_is_rejected(tmp_path, monkeypatch):
+    # The server announced 10 bytes (Content-Length) but only 4 arrived.
+    routes = {"https://images.test/ISIC_1.jpg": (b"abcd", 10)}
+    monkeypatch.setattr(isic.urllib.request, "urlopen", fake_urlopen(routes))
+
+    with pytest.raises(RuntimeError, match="ISIC_1"):
+        download_images(image_table(["ISIC_1"]), tmp_path)
+
+    assert list(tmp_path.iterdir()) == []
+
+
 def test_download_skips_images_already_on_disk(tmp_path, monkeypatch):
+    # Final file names only appear after a complete download (atomic rename), so an
+    # existing file is complete.
     (tmp_path / "ISIC_1.jpg").write_bytes(b"abcd")
 
     def no_network(request, timeout=None):
@@ -227,32 +268,36 @@ def test_download_skips_images_already_on_disk(tmp_path, monkeypatch):
 
     monkeypatch.setattr(isic.urllib.request, "urlopen", no_network)
 
-    assert download_images(image_table({"ISIC_1": 4}), tmp_path) == 0
+    assert download_images(image_table(["ISIC_1"]), tmp_path) == 0
 
 
-def test_a_truncated_image_on_disk_is_downloaded_again(tmp_path, monkeypatch):
-    (tmp_path / "ISIC_1.jpg").write_bytes(b"ab")  # 2 bytes, but the API says 4
-    routes = {"https://images.test/ISIC_1.jpg": b"abcd"}
-    monkeypatch.setattr(isic.urllib.request, "urlopen", fake_urlopen(routes))
+def test_if_the_first_download_fails_nothing_else_is_tried(tmp_path, monkeypatch):
+    # Fail fast: a systematic problem (blocked host, wrong check) should stop the run
+    # at once, not after attempting thousands of images.
+    calls = []
+    routes = {f"https://images.test/ISIC_{i}.jpg": OSError("blocked") for i in range(5)}
+    monkeypatch.setattr(isic.urllib.request, "urlopen", fake_urlopen(routes, calls))
 
-    assert download_images(image_table({"ISIC_1": 4}), tmp_path) == 1
-    assert (tmp_path / "ISIC_1.jpg").read_bytes() == b"abcd"
+    with pytest.raises(RuntimeError, match="first"):
+        download_images(image_table([f"ISIC_{i}" for i in range(5)]), tmp_path)
+
+    assert len(calls) == 1
 
 
 def test_failures_are_reported_after_the_other_images_are_saved(tmp_path, monkeypatch):
     routes = {
         "https://images.test/ISIC_1.jpg": b"abcd",
         "https://images.test/ISIC_2.jpg": OSError("connection reset"),
-        "https://images.test/ISIC_3.jpg": b"ab",  # incomplete: API says 4 bytes
+        "https://images.test/ISIC_3.jpg": (b"ab", 4),  # cut short
+        "https://images.test/ISIC_4.jpg": b"wxyz",
     }
     monkeypatch.setattr(isic.urllib.request, "urlopen", fake_urlopen(routes))
 
-    with pytest.raises(RuntimeError, match="ISIC_2.*ISIC_3|ISIC_3.*ISIC_2"):
-        download_images(image_table({"ISIC_1": 4, "ISIC_2": 4, "ISIC_3": 4}), tmp_path)
+    with pytest.raises(RuntimeError, match="ISIC_2.*ISIC_3"):
+        download_images(image_table(["ISIC_1", "ISIC_2", "ISIC_3", "ISIC_4"]), tmp_path)
 
-    assert (tmp_path / "ISIC_1.jpg").read_bytes() == b"abcd"
     # A failed image leaves nothing behind, not even a temporary file.
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["ISIC_1.jpg"]
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["ISIC_1.jpg", "ISIC_4.jpg"]
 
 
 def test_a_crash_while_writing_leaves_no_partial_file(tmp_path, monkeypatch):
@@ -268,11 +313,11 @@ def test_a_crash_while_writing_leaves_no_partial_file(tmp_path, monkeypatch):
     monkeypatch.setattr(isic.Path, "write_bytes", crash_mid_write)
 
     with pytest.raises(RuntimeError, match="ISIC_1"):
-        download_images(image_table({"ISIC_1": 4}), tmp_path)
+        download_images(image_table(["ISIC_1"]), tmp_path)
 
     assert list(tmp_path.iterdir()) == []
 
 
 def test_download_needs_no_network_when_there_is_nothing_to_do(tmp_path):
-    assert download_images(image_table({}), tmp_path) == 0
+    assert download_images(image_table([]), tmp_path) == 0
     assert list(tmp_path.iterdir()) == []

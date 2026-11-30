@@ -64,7 +64,7 @@ def fetch_collection_metadata(collection: int, page_size: int = 100) -> pd.DataF
     """Metadata of every image in an ISIC collection, one row per image.
 
     The API returns the images in pages; each page links to the next one. Columns:
-    `image_id`, `image_url`, `image_size` (bytes), `license`, `attribution`,
+    `image_id`, `image_url`, `image_size` (bytes, as reported by the API: stale, do not use it to check downloads), `license`, `attribution`,
     `image_type`, plus every clinical field (`lesion_id`, `diagnosis_1`...).
     """
     url = f"{ISIC_SEARCH_URL}?collections={collection}&limit={page_size}"
@@ -113,14 +113,20 @@ def map_bcn_diagnosis(metadata: pd.DataFrame) -> pd.DataFrame:
     return labelled.reset_index(drop=True)
 
 
-def _download_one(url: str, size: int, target: Path) -> None:
-    """Download to a `.part` file, check the size, then rename to the final name."""
+def _download_one(url: str, target: Path) -> None:
+    """Download to a `.part` file, check it is complete, then rename to the final name.
+
+    Completeness is checked against the `Content-Length` the server sends, not the
+    `image_size` of the ISIC API: those API sizes are stale (the served files are
+    3,179 bytes larger), so checking against them rejects every image.
+    """
     tmp = target.with_name(target.name + ".part")
     try:
         with _open(url) as response:
+            announced = response.headers.get("Content-Length")
             content = response.read()
-        if len(content) != size:
-            raise ValueError(f"expected {size} bytes, got {len(content)}")
+        if announced is not None and len(content) != int(announced):
+            raise ValueError(f"incomplete transfer: {len(content)} of {announced} bytes")
         tmp.write_bytes(content)
         tmp.replace(target)
     finally:
@@ -130,8 +136,12 @@ def _download_one(url: str, size: int, target: Path) -> None:
 def download_images(metadata: pd.DataFrame, images_dir: Path, max_workers: int = 16) -> int:
     """Download each image to `<images_dir>/<image_id>.jpg`, several at a time.
 
-    An image already on disk with the expected size is skipped. A failed image
-    does not stop the others: failures are reported together at the end.
+    Images already on disk are skipped: a final file name only appears once its
+    download is complete, so an existing file is a complete one.
+
+    The first image is downloaded alone as a probe: if it fails, the run stops at
+    once (a systematic problem would make every image fail). After that, a failed
+    image does not stop the others; failures are reported together at the end.
 
     Returns the number of images downloaded.
 
@@ -140,22 +150,28 @@ def download_images(metadata: pd.DataFrame, images_dir: Path, max_workers: int =
     """
     images_dir = Path(images_dir)
     images_dir.mkdir(parents=True, exist_ok=True)
-    todo = []
-    for image_id, url, size in zip(metadata["image_id"], metadata["image_url"], metadata["image_size"]):
-        target = images_dir / f"{image_id}.jpg"
-        if not (target.exists() and target.stat().st_size == size):
-            todo.append((image_id, url, int(size), target))
+    todo = [
+        (image_id, url, images_dir / f"{image_id}.jpg")
+        for image_id, url in zip(metadata["image_id"], metadata["image_url"])
+        if not (images_dir / f"{image_id}.jpg").exists()
+    ]
 
     def attempt(job):
-        image_id, url, size, target = job
+        image_id, url, target = job
         try:
-            _download_one(url, size, target)
+            _download_one(url, target)
             return None
         except Exception as error:  # report every failure, not just the first
             return f"{image_id} ({error})"
 
+    if not todo:
+        return 0
+    probe = attempt(todo[0])
+    if probe is not None:
+        raise RuntimeError(f"the first download failed, stopping: {probe}")
+
     with ThreadPoolExecutor(max_workers=max_workers) as pool:
-        failures = sorted(f for f in pool.map(attempt, todo) if f is not None)
+        failures = sorted(f for f in pool.map(attempt, todo[1:]) if f is not None)
     if failures:
         raise RuntimeError(f"{len(failures)} images could not be downloaded: {failures[:20]}")
     return len(todo)
