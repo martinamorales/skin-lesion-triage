@@ -20,7 +20,8 @@ cases to a human expert**.
 - [x] Probability calibration (reliability diagrams, temperature scaling, prior shift)
 - [x] Selective prediction: risk–coverage curves and a "defer" option
 - [x] Pre-registered final evaluation on a held-out test split, with lesion-level confidence intervals
-- [ ] Evaluation under distribution shift and across skin-tone subgroups
+- [x] Pre-registered external validation in another hospital (BCN20000)
+- [ ] Evaluation across skin-tone subgroups (no public dermoscopic dataset with skin-tone labels found yet)
 - [ ] Interactive demo and model card
 
 ## Results (held-out test split)
@@ -33,14 +34,36 @@ looked at). Test: 1,490 dermoscopic images from 1,121 lesions of HAM10000.
 |---|---|---|
 | **Cancers referred to a dermatologist** (melanoma, BCC, AKIEC) | **96.1%** (268 / 279; 95% CI 93.1–97.8) | 96.9% |
 | Melanomas referred | 94.3% (150 / 159; 95% CI 89.6–97.0) | 95.8% |
-| Lesions referred (dermatologist workload) | 50.5% | 52.3% |
-| Cancers among the lesions cleared by the model | 1.5% (base rate 18.7%) | 1.3% |
+| Images referred (dermatologist workload) | 50.5% (43.2% of lesions) | 52.3% |
+| Cancers among the images cleared by the model | 1.5% (base rate 18.7%) | 1.3% |
 | Plain 7-class diagnosis: balanced accuracy | 62.4% | 71.1% |
 
 The referral rule transferred almost unchanged to unseen lesions; the plain diagnosis did not.
 The main limitation is melanoma: 9 of the 11 missed cancers were melanomas. All images come
-from the same two sites as the training data, so this says nothing yet about other hospitals
-or darker skin tones. Details in [notebook 06](notebooks/06_final_evaluation.ipynb).
+from the same two sites as the training data. Details in
+[notebook 06](notebooks/06_final_evaluation.ipynb).
+
+## External validation (another hospital)
+
+The same frozen system, unchanged, on **BCN20000** (Hospital Clínic de Barcelona): 17,790
+dermoscopic images from 5,077 lesions, with 56% cancers and two cancer types the model never
+saw. The analysis was pre-registered in
+[`configs/external_validation_plan.md`](configs/external_validation_plan.md) before any
+prediction was made.
+
+| | BCN20000 | HAM10000 test |
+|---|---|---|
+| **Cancers referred** | **94.0%** (9,358 / 9,959; 95% CI 93.2–94.7) | 96.1% |
+| Melanomas referred | 92.8% (91.4–94.1) | 94.3% |
+| Melanoma metastases referred (never seen) | 81.8% (77.2–86.1) | — |
+| Images referred (workload) | 83.7% (90.9% of lesions) | 50.5% (43.2% of lesions) |
+| Cancers among the images cleared | 20.7% (base rate 56.0%) | 1.5% (base rate 18.7%) |
+| AUC of P(cancer), exploratory | 0.78 | 0.90 |
+
+Sensitivity dropped only slightly, though below the 95% target, but the triage lost its purpose: it refers most of the
+benign lesions too, because the model separates cancers from benign lesions worse in the new
+hospital. Using it at another site would need that site's own labelled images to re-fit and
+re-check it first. Details in [notebook 07](notebooks/07_external_validation.ipynb).
 
 ## Getting started
 
@@ -66,6 +89,7 @@ directly in Google Colab, where it downloads the data and installs the project i
 | [04 · Calibration](notebooks/04_calibration.ipynb) | Is the model's confidence trustworthy? Reliability diagrams, ECE, temperature scaling, and a prior shift that makes the melanoma probability honest | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/martinamorales/skin-lesion-triage/blob/main/notebooks/04_calibration.ipynb) |
 | [05 · Knowing when to defer](notebooks/05_selective_prediction.ipynb) | Risk-coverage curves, and a referral rule on the probability of cancer that catches 95% of cancers while clearing about half of the lesions | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/martinamorales/skin-lesion-triage/blob/main/notebooks/05_selective_prediction.ipynb) |
 | [06 · Final evaluation](notebooks/06_final_evaluation.ipynb) | The frozen system evaluated once on the untouched test split: validation vs. test with lesion-level bootstrap intervals, cancers caught and missed by type | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/martinamorales/skin-lesion-triage/blob/main/notebooks/06_final_evaluation.ipynb) |
+| [07 · External validation](notebooks/07_external_validation.ipynb) | The frozen system in another hospital (BCN20000): pre-registered outcomes, unseen cancer types, prevalence analysis, and why the referral workload rises | local only (needs the BCN20000 images and embeddings) |
 
 To run them locally instead: `uv sync --group notebooks`, then open the notebook in
 VS Code or Jupyter.
