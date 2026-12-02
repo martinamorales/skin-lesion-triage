@@ -22,7 +22,8 @@ cases to a human expert**.
 - [x] Pre-registered final evaluation on a held-out test split, with lesion-level confidence intervals
 - [x] Pre-registered external validation in another hospital (BCN20000)
 - [ ] Evaluation across skin-tone subgroups (no public dermoscopic dataset with skin-tone labels found yet)
-- [ ] Interactive demo and model card
+- [x] [Model card](MODEL_CARD.md): intended use, evaluation on both datasets, limitations, licenses
+- [ ] Interactive demo
 
 ## Results (held-out test split)
 
