@@ -56,6 +56,26 @@ def describe(prediction: Prediction) -> str:
     )
 
 
-def readable_probabilities(prediction: Prediction) -> dict[str, float]:
-    """The 7 diagnosis probabilities with readable names, for a bar display."""
-    return {DIAGNOSIS_NAMES[c]: p for c, p in prediction.probabilities.items()}
+CANCER_CLASSES = {"mel", "bcc", "akiec"}
+
+
+def probability_table(prediction: Prediction) -> str:
+    """The 7 probabilities as a plain Markdown table, most likely first.
+
+    Deliberately no headline with the top class: on a melanoma the most likely
+    class can be a benign one, and a big label would read as the diagnosis.
+    """
+    rows = sorted(prediction.probabilities.items(), key=lambda item: item[1], reverse=True)
+    lines = [
+        "Probability of each diagnosis. Shown for transparency, **not a diagnosis**: the 7-class "
+        "prediction is unreliable (balanced accuracy 62% on held-out images); only the referral "
+        "decision was validated.",
+        "",
+        "| Diagnosis | Probability |",
+        "|---|---|",
+    ]
+    for code, p in rows:
+        # Actinic keratosis is precancerous; the referral rule counts it with the cancers.
+        name = DIAGNOSIS_NAMES[code] + (" (counted as cancer)" if code in CANCER_CLASSES else "")
+        lines.append(f"| {name} | {_percent(p)} |")
+    return "\n".join(lines)

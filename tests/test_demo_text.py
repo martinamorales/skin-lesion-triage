@@ -6,7 +6,12 @@ referred must never be presented as benign.
 
 import pytest
 
-from skin_lesion_triage.demo_text import DIAGNOSIS_NAMES, WARNING, describe, readable_probabilities
+from skin_lesion_triage.demo_text import (
+    DIAGNOSIS_NAMES,
+    WARNING,
+    describe,
+    probability_table,
+)
 from skin_lesion_triage.predict import Prediction
 
 CLASSES = ["akiec", "bcc", "bkl", "df", "mel", "nv", "vasc"]
@@ -43,12 +48,29 @@ def test_every_class_has_a_readable_name():
     assert set(DIAGNOSIS_NAMES) == set(CLASSES)
 
 
-def test_readable_probabilities_use_names_and_keep_values():
-    pred = prediction(refer=True, p_cancer=0.5, top="mel")
-    readable = readable_probabilities(pred)
+def test_probability_table_lists_every_diagnosis_most_likely_first():
+    table = probability_table(prediction(refer=True, p_cancer=0.5, top="bkl"))
+    rows = [line for line in table.splitlines() if line.startswith("| ") and line.rstrip().endswith("% |")]
 
-    assert readable["Melanoma"] == pytest.approx(0.6)
-    assert sum(readable.values()) == pytest.approx(1.0)
+    assert len(rows) == len(CLASSES)
+    assert "Benign keratosis" in rows[0]
+    assert "60.0%" in rows[0]
+
+
+def test_probability_table_marks_the_cancer_types():
+    table = probability_table(prediction(refer=True, p_cancer=0.5))
+    marked = [line for line in table.splitlines() if "cancer" in line.lower() and "%" in line]
+
+    assert {name for name in ["Melanoma", "Basal cell carcinoma", "Actinic keratosis"]
+            if any(name in line for line in marked)} == {"Melanoma", "Basal cell carcinoma", "Actinic keratosis"}
+    assert not any("nevus" in line.lower() for line in marked)
+
+
+def test_probability_table_does_not_present_a_diagnosis():
+    # The 7-class diagnosis is unreliable: no headline, and the table says so.
+    table = probability_table(prediction(refer=True, p_cancer=0.5)).lower()
+    assert not table.lstrip().startswith("#")
+    assert "not a diagnosis" in table
 
 
 def test_warning_states_the_main_limits():

@@ -14,7 +14,7 @@ from pathlib import Path
 
 import gradio as gr
 
-from skin_lesion_triage.demo_text import WARNING, describe, readable_probabilities
+from skin_lesion_triage.demo_text import WARNING, describe, probability_table
 from skin_lesion_triage.predict import load_predictor
 
 HERE = Path(__file__).resolve().parent
@@ -34,9 +34,9 @@ EXAMPLES_NOTE = (
 
 def analyse(image):
     if image is None:
-        return "Upload a dermoscopic image first.", None
+        return "Upload a dermoscopic image first.", ""
     result = predictor(image)
-    return describe(result), readable_probabilities(result)
+    return describe(result), probability_table(result)
 
 
 with gr.Blocks(title="Skin lesion triage") as demo:
@@ -49,7 +49,7 @@ with gr.Blocks(title="Skin lesion triage") as demo:
     gr.Markdown(WARNING)
     with gr.Row():
         with gr.Column():
-            image = gr.Image(type="pil", label="Dermoscopic image", sources=["upload"])
+            image = gr.Image(type="pil", label="Dermoscopic image", sources=["upload"], height=280)
             button = gr.Button("Analyse", variant="primary")
             gr.Examples(
                 examples=[str(HERE / "examples" / e["file"]) for e in EXAMPLES],
@@ -60,11 +60,12 @@ with gr.Blocks(title="Skin lesion triage") as demo:
             gr.Markdown(EXAMPLES_NOTE)
         with gr.Column():
             decision = gr.Markdown()
-            probabilities = gr.Label(num_top_classes=7, label="Probability of each diagnosis")
-    gr.Markdown(
-        "The 7 probabilities are shown for transparency. The plain diagnosis is unreliable "
-        "(balanced accuracy 62% on held-out images): only the referral decision was validated."
-    )
+            # A plain table, not gr.Label: Label shows the top class as a big headline, which
+            # reads as a diagnosis (e.g. "Benign keratosis" on a melanoma).
+            probabilities = gr.Markdown()
+    # `change` fires when an image is uploaded, an example is picked or the image is cleared,
+    # so the result appears without an extra click; the button re-runs it.
+    image.change(analyse, inputs=image, outputs=[decision, probabilities])
     button.click(analyse, inputs=image, outputs=[decision, probabilities])
 
 if __name__ == "__main__":
