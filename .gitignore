@@ -39,3 +39,6 @@ htmlcov/
 .idea/
 Thumbs.db
 .DS_Store
+
+# Hugging Face Space build (scripts/build_space.py)
+space/
