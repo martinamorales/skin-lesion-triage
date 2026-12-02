@@ -1,0 +1,7 @@
+file,image_id,diagnosis,confirmed_by,referred,p_cancer,caption,group_size
+1_ISIC_0028777.jpg,ISIC_0028777,mel,histo,True,0.3881,"Melanoma, referred",150
+2_ISIC_0028285.jpg,ISIC_0028285,mel,histo,False,0.0504,"Melanoma, missed (not referred)",9
+3_ISIC_0027371.jpg,ISIC_0027371,bcc,histo,True,0.1506,"Basal cell carcinoma, referred",74
+4_ISIC_0031927.jpg,ISIC_0031927,akiec,histo,True,0.3702,"Actinic keratosis / Bowen's, referred",44
+5_ISIC_0026197.jpg,ISIC_0026197,nv,follow_up,False,0.0286,"Nevus, not referred",675
+6_ISIC_0026749.jpg,ISIC_0026749,nv,consensus,True,0.1225,"Nevus, referred (false alarm)",326

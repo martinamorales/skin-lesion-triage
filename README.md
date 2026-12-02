@@ -22,7 +22,8 @@ cases to a human expert**.
 - [x] Pre-registered final evaluation on a held-out test split, with lesion-level confidence intervals
 - [x] Pre-registered external validation in another hospital (BCN20000)
 - [ ] Evaluation across skin-tone subgroups (no public dermoscopic dataset with skin-tone labels found yet)
-- [ ] Interactive demo and model card
+- [x] [Model card](MODEL_CARD.md): intended use, evaluation on both datasets, limitations, licenses
+- [x] Interactive demo (Gradio, runs locally; see below)
 
 ## Results (held-out test split)
 
@@ -75,6 +76,26 @@ cd skin-lesion-triage
 uv sync          # create the virtual environment and install dependencies
 uv run pytest    # run the test suite
 ```
+
+## Interactive demo
+
+![Demo: a referred melanoma, then a melanoma the system misses](docs/demo.gif)
+
+Pick one of the six example images (from the test split, mistakes included) or upload a
+dermoscopic image: the app shows the referral decision, the probability of cancer against the
+threshold and the 7 diagnosis probabilities, next to the limits from the
+[model card](MODEL_CARD.md). It runs locally:
+
+```bash
+uv run --group embeddings --group demo python app.py   # then open http://127.0.0.1:7860
+```
+
+The demo uses the frozen system exported to [`models/triage_v1.json`](models/triage_v1.json)
+(plain numbers, no pickle) and DINOv2 pinned to the exact version the embeddings were computed
+with. The first start downloads DINOv2 (~350 MB).
+
+There is no hosted version for now (Gradio apps on Hugging Face Spaces need a paid plan);
+[`scripts/build_space.py`](scripts/build_space.py) assembles a ready-to-upload Space.
 
 ## Notebooks
 

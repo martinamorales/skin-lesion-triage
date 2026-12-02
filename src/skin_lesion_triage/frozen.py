@@ -28,8 +28,28 @@ from skin_lesion_triage.baseline import train_baseline
 from skin_lesion_triage.calibration import apply_temperature, shift_class_prior
 
 
+class ReferralRule:
+    """The referral decision, shared by every form of the triage system.
+
+    Subclasses provide `classes`, `cancer_classes` and `threshold`.
+    """
+
+    classes: list[str]
+    cancer_classes: list[str]
+    threshold: float
+
+    def p_cancer(self, proba: np.ndarray) -> np.ndarray:
+        """Probability that each image is a cancer: sum of the cancer columns."""
+        columns = [self.classes.index(c) for c in self.cancer_classes]
+        return np.asarray(proba)[:, columns].sum(axis=1)
+
+    def refer(self, proba: np.ndarray) -> np.ndarray:
+        """True for the images the rule sends to a dermatologist."""
+        return self.p_cancer(proba) >= self.threshold
+
+
 @dataclass(frozen=True)
-class FrozenTriage:
+class FrozenTriage(ReferralRule):
     """A trained classifier plus the frozen calibration and referral settings.
 
     `frozen=True` makes the attributes read-only: assigning to one raises an error.
@@ -54,15 +74,6 @@ class FrozenTriage:
         """
         prior = self.prior if prior is None else prior
         return apply_temperature(shift_class_prior(self.model.decision_function(X), prior), self.temperature)
-
-    def p_cancer(self, proba: np.ndarray) -> np.ndarray:
-        """Probability that each image is a cancer: sum of the cancer columns."""
-        columns = [self.classes.index(c) for c in self.cancer_classes]
-        return np.asarray(proba)[:, columns].sum(axis=1)
-
-    def refer(self, proba: np.ndarray) -> np.ndarray:
-        """True for the images the rule sends to a dermatologist."""
-        return self.p_cancer(proba) >= self.threshold
 
 
 def build_frozen_triage(config: dict, X_train: np.ndarray, y_train: Sequence[str]) -> FrozenTriage:

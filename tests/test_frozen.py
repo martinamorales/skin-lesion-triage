@@ -1,7 +1,7 @@
 """Tests for the frozen triage system built from `configs/frozen_config.json`.
 
-Small synthetic data and a hand-written config, so they run in CI in well under
-a second. The real config is only checked for its shape.
+Small synthetic data and a hand-written config (fixtures in conftest.py), so they
+run in CI in well under a second. The real config is only checked for its shape.
 """
 
 import json
@@ -14,33 +14,6 @@ from skin_lesion_triage.calibration import apply_temperature, shift_class_prior
 from skin_lesion_triage.frozen import build_frozen_triage
 
 CLASSES = ["bcc", "mel", "nv"]
-
-
-@pytest.fixture
-def training_data():
-    # Three well-separated clouds, one per class, with unequal class sizes.
-    rng = np.random.default_rng(0)
-    counts = {"bcc": 10, "mel": 20, "nv": 70}
-    centers = {"bcc": [4.0, 0.0], "mel": [0.0, 4.0], "nv": [0.0, 0.0]}
-    X = np.vstack([rng.normal(centers[c], 0.5, size=(n, 2)) for c, n in counts.items()])
-    y = np.concatenate([[c] * n for c, n in counts.items()])
-    return X, y
-
-
-@pytest.fixture
-def config():
-    return {
-        "classes": CLASSES,
-        "classifier": {"C": 1.0},
-        "train_class_counts": {"bcc": 10, "mel": 20, "nv": 70},
-        "temperature": 1.5,
-        "referral": {"cancer_classes": ["mel", "bcc"], "threshold": 0.3},
-    }
-
-
-@pytest.fixture
-def triage(config, training_data):
-    return build_frozen_triage(config, *training_data)
 
 
 def test_build_uses_the_frozen_settings(triage):

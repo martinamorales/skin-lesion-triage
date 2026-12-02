@@ -4,8 +4,9 @@ Usage (from the repository root):
 
     uv run python -m skin_lesion_triage.download
 
-The dataset is licensed CC BY-NC 4.0 and must not be redistributed, which is why it
-is downloaded on demand instead of being committed to the repository.
+The dataset is licensed CC BY-NC 4.0 (non-commercial use, with attribution). It is
+downloaded on demand instead of being committed to the repository: 10,015 images do
+not belong in git, and the official source keeps the data and its terms in one place.
 """
 
 from __future__ import annotations
