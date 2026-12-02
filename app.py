@@ -1,0 +1,49 @@
+"""Interactive demo: upload a dermoscopic image, see the triage decision.
+
+    uv run --group embeddings --group demo python app.py
+
+Then open http://127.0.0.1:7860. The first start downloads DINOv2 (~350 MB).
+All the logic lives in the package (predict.py, demo_text.py); this file is only
+the interface. Hugging Face Spaces runs this same file.
+"""
+
+from __future__ import annotations
+
+import gradio as gr
+
+from skin_lesion_triage.demo_text import WARNING, describe, readable_probabilities
+from skin_lesion_triage.predict import load_predictor
+
+predictor = load_predictor()  # loaded once, when the app starts
+
+
+def analyse(image):
+    if image is None:
+        return "Upload a dermoscopic image first.", None
+    result = predictor(image)
+    return describe(result), readable_probabilities(result)
+
+
+with gr.Blocks(title="Skin lesion triage") as demo:
+    gr.Markdown(
+        "# Skin lesion triage\n"
+        "Should this lesion be seen by a dermatologist? The model gives a probability of cancer "
+        "and refers the lesion when it is above a low threshold, chosen to miss as few cancers "
+        "as possible."
+    )
+    gr.Markdown(WARNING)
+    with gr.Row():
+        with gr.Column():
+            image = gr.Image(type="pil", label="Dermoscopic image", sources=["upload"])
+            button = gr.Button("Analyse", variant="primary")
+        with gr.Column():
+            decision = gr.Markdown()
+            probabilities = gr.Label(num_top_classes=7, label="Probability of each diagnosis")
+    gr.Markdown(
+        "The 7 probabilities are shown for transparency. The plain diagnosis is unreliable "
+        "(balanced accuracy 62% on held-out images): only the referral decision was validated."
+    )
+    button.click(analyse, inputs=image, outputs=[decision, probabilities])
+
+if __name__ == "__main__":
+    demo.launch()

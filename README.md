@@ -77,6 +77,19 @@ uv sync          # create the virtual environment and install dependencies
 uv run pytest    # run the test suite
 ```
 
+## Interactive demo
+
+Upload a dermoscopic image and see the referral decision, the probability of cancer and the
+7 diagnosis probabilities, next to the limits from the [model card](MODEL_CARD.md):
+
+```bash
+uv run --group embeddings --group demo python app.py   # then open http://127.0.0.1:7860
+```
+
+The demo uses the frozen system exported to [`models/triage_v1.json`](models/triage_v1.json)
+(plain numbers, no pickle) and DINOv2 pinned to the exact version the embeddings were computed
+with. The first start downloads DINOv2 (~350 MB).
+
 ## Notebooks
 
 The analysis is documented step by step in Jupyter notebooks. Each one can be opened
