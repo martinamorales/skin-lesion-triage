@@ -1,56 +1,83 @@
 # Skin Lesion Triage
 
-> An uncertainty-aware skin lesion classifier that knows when to defer to a dermatologist.
+> A dermoscopy triage system that knows when to defer to a dermatologist, evaluated like a
+> clinical study: pre-registered, on held-out lesions and in another hospital.
 
 [![CI](https://github.com/martinamorales/skin-lesion-triage/actions/workflows/ci.yml/badge.svg)](https://github.com/martinamorales/skin-lesion-triage/actions/workflows/ci.yml)
+![Python 3.12 | 3.14](https://img.shields.io/badge/python-3.12%20%7C%203.14-blue)
+![Tests: 172](https://img.shields.io/badge/tests-172-brightgreen)
+[![Model card](https://img.shields.io/badge/model%20card-read-orange)](MODEL_CARD.md)
+![License: code MIT, model CC BY-NC](https://img.shields.io/badge/license-code%20MIT%20%7C%20model%20CC%20BY--NC-lightgrey)
 
-**Status:** 🚧 Work in progress
+> **Not a medical device.** A research and portfolio project, not clinically validated.
 
-## Motivation
+![Demo: a melanoma the system refers, then a melanoma it misses](docs/demo.gif)
 
-Most skin lesion classifiers report a single accuracy number. In a clinical setting, a
-model that is confidently wrong is dangerous. This project explores a more realistic
-workflow: the model handles the cases it is confident about and **refers uncertain
-cases to a human expert**.
+## At a glance
 
-## Planned features
+- **The task.** Not "diagnose the lesion", but "should a dermatologist see it?": a referral
+  rule tuned to catch 95% of cancers (melanoma, basal cell carcinoma, actinic keratosis / Bowen's).
+- **On unseen lesions** (HAM10000 test split, evaluated once): **96.1% of cancers referred**
+  (95% CI 93.1–97.8) while referring about half of the images.
+- **In another hospital** (BCN20000, Barcelona, 17,790 images): **94.0% of cancers referred**,
+  but it referred **84% of all images**: the model separates cancers from benign lesions worse
+  there (AUC 0.90 → 0.78). Reported as the main limitation, not hidden.
+- **Engineering.** Every setting frozen and committed before each evaluation, 172 tests with
+  CI, a [model card](MODEL_CARD.md), and a local demo built on a portable, pickle-free model.
 
-- [x] Patient/lesion-level data splits (no data leakage)
-- [x] Baseline classifier on top of pretrained foundation-model embeddings
-- [x] Probability calibration (reliability diagrams, temperature scaling, prior shift)
-- [x] Selective prediction: risk–coverage curves and a "defer" option
-- [x] Pre-registered final evaluation on a held-out test split, with lesion-level confidence intervals
-- [x] Pre-registered external validation in another hospital (BCN20000)
-- [ ] Evaluation across skin-tone subgroups (no public dermoscopic dataset with skin-tone labels found yet)
-- [x] [Model card](MODEL_CARD.md): intended use, evaluation on both datasets, limitations, licenses
-- [x] Interactive demo (Gradio, runs locally; see below)
+## How it works
 
-## Results (held-out test split)
+```mermaid
+flowchart LR
+    A["Dermoscopic image"] --> B["DINOv2 (frozen)<br/>768 numbers"]
+    B --> C["Logistic regression<br/>7 diagnoses"]
+    C --> D["Calibration<br/>prior shift + temperature"]
+    D --> E{"P(cancer) ≥ 7.3% ?"}
+    E -->|yes| F["Refer to a dermatologist"]
+    E -->|no| G["Not referred<br/>(not the same as benign)"]
+```
 
-Evaluated **once**, with every setting frozen beforehand in
-[`configs/frozen_config.json`](configs/frozen_config.json) (committed before the test split was
-looked at). Test: 1,490 dermoscopic images from 1,121 lesions of HAM10000.
+1. **DINOv2**, a general-purpose vision model by Meta, turns each image into 768 numbers. It
+   is used as is: no fine-tuning, so everything else runs on a laptop CPU.
+2. A **logistic regression** trained on 7,018 HAM10000 images gives a probability for each of
+   7 diagnoses.
+3. **Calibration** makes those probabilities honest: a 30% means about 30%.
+4. The **referral rule** adds the three cancer probabilities and refers the lesion at 7.3% or
+   above, a threshold chosen on the training data to catch 95% of cancers.
+
+## Key design decisions
+
+| Decision | Why |
+|---|---|
+| Split the data **by lesion**, not by image | Many lesions have several photos; a split by image would leak near-duplicates into the test set |
+| **Frozen foundation model** + a simple classifier | Strong features with little data and no GPU; DINOv2 beat BiomedCLIP on validation (balanced accuracy 71% vs. 66%) |
+| **Calibrate** before deciding | Balanced class weights inflated the melanoma probability (18.5% on average for an 11% class); a threshold needs honest probabilities |
+| **Triage, not diagnosis** | The 7-class diagnosis is unreliable (62% balanced accuracy on test); a low referral threshold is far more robust |
+| **Pre-registration** | Settings ([`frozen_config.json`](configs/frozen_config.json)) and the external validation plan were committed before the test split and BCN20000 were looked at; the git history is the proof |
+| **Portable model, no pickle** | The demo loads [`triage_v1.json`](models/triage_v1.json) (146 KB of plain numbers) with numpy only; it reproduces the frozen system's decisions exactly |
+
+## Results
+
+### Unseen lesions: HAM10000 test split
+
+Evaluated **once**: 1,490 dermoscopic images from 1,121 lesions, never used for any choice.
 
 | | Test | Validation |
 |---|---|---|
-| **Cancers referred to a dermatologist** (melanoma, BCC, AKIEC) | **96.1%** (268 / 279; 95% CI 93.1–97.8) | 96.9% |
+| **Cancers referred to a dermatologist** | **96.1%** (268 / 279; 95% CI 93.1–97.8) | 96.9% |
 | Melanomas referred | 94.3% (150 / 159; 95% CI 89.6–97.0) | 95.8% |
 | Images referred (dermatologist workload) | 50.5% (43.2% of lesions) | 52.3% |
-| Cancers among the images cleared by the model | 1.5% (base rate 18.7%) | 1.3% |
+| Cancers among the images not referred | 1.5% (base rate 18.7%) | 1.3% |
 | Plain 7-class diagnosis: balanced accuracy | 62.4% | 71.1% |
 
-The referral rule transferred almost unchanged to unseen lesions; the plain diagnosis did not.
-The main limitation is melanoma: 9 of the 11 missed cancers were melanomas. All images come
-from the same two sites as the training data. Details in
-[notebook 06](notebooks/06_final_evaluation.ipynb).
+The referral rule held up on unseen lesions; the plain diagnosis did not. 9 of the 11 missed
+cancers were melanomas. Details: [notebook 06](notebooks/06_final_evaluation.ipynb).
 
-## External validation (another hospital)
+### Another hospital: BCN20000 (pre-registered external validation)
 
-The same frozen system, unchanged, on **BCN20000** (Hospital Clínic de Barcelona): 17,790
-dermoscopic images from 5,077 lesions, with 56% cancers and two cancer types the model never
-saw. The analysis was pre-registered in
-[`configs/external_validation_plan.md`](configs/external_validation_plan.md) before any
-prediction was made.
+The same frozen system, unchanged, on 17,790 dermoscopic images from 5,077 lesions of Hospital
+Clínic de Barcelona: 56% cancers, including two types the model never saw. Plan committed before
+any prediction: [`external_validation_plan.md`](configs/external_validation_plan.md).
 
 | | BCN20000 | HAM10000 test |
 |---|---|---|
@@ -58,73 +85,86 @@ prediction was made.
 | Melanomas referred | 92.8% (91.4–94.1) | 94.3% |
 | Melanoma metastases referred (never seen) | 81.8% (77.2–86.1) | — |
 | Images referred (workload) | 83.7% (90.9% of lesions) | 50.5% (43.2% of lesions) |
-| Cancers among the images cleared | 20.7% (base rate 56.0%) | 1.5% (base rate 18.7%) |
+| Cancers among the images not referred | 20.7% (base rate 56.0%) | 1.5% (base rate 18.7%) |
 | AUC of P(cancer), exploratory | 0.78 | 0.90 |
 
-Sensitivity dropped only slightly, though below the 95% target, but the triage lost its purpose: it refers most of the
-benign lesions too, because the model separates cancers from benign lesions worse in the new
-hospital. Using it at another site would need that site's own labelled images to re-fit and
-re-check it first. Details in [notebook 07](notebooks/07_external_validation.ipynb).
+Sensitivity dropped only slightly, though below the 95% target, but the triage lost its purpose:
+it refers most benign lesions too. Using it at another site would need that site's own labelled
+images to re-fit and re-check it first. Details: [notebook 07](notebooks/07_external_validation.ipynb).
 
-## Getting started
+## Try it
 
 Requires [uv](https://docs.astral.sh/uv/).
 
 ```bash
 git clone https://github.com/martinamorales/skin-lesion-triage.git
 cd skin-lesion-triage
-uv sync          # create the virtual environment and install dependencies
-uv run pytest    # run the test suite
+uv sync                                                # environment and dependencies
+uv run pytest                                          # 172 tests
+uv run --group embeddings --group demo python app.py   # demo at http://127.0.0.1:7860
 ```
 
-## Interactive demo
-
-![Demo: a referred melanoma, then a melanoma the system misses](docs/demo.gif)
-
-Pick one of the six example images (from the test split, mistakes included) or upload a
-dermoscopic image: the app shows the referral decision, the probability of cancer against the
-threshold and the 7 diagnosis probabilities, next to the limits from the
-[model card](MODEL_CARD.md). It runs locally:
-
-```bash
-uv run --group embeddings --group demo python app.py   # then open http://127.0.0.1:7860
-```
-
-The demo uses the frozen system exported to [`models/triage_v1.json`](models/triage_v1.json)
-(plain numbers, no pickle) and DINOv2 pinned to the exact version the embeddings were computed
-with. The first start downloads DINOv2 (~350 MB).
-
-There is no hosted version for now (Gradio apps on Hugging Face Spaces need a paid plan);
-[`scripts/build_space.py`](scripts/build_space.py) assembles a ready-to-upload Space.
+The demo offers six example images from the test split, drawn at random within six groups,
+mistakes included ([`examples/`](examples/README.md)), or you can upload your own dermoscopic
+image. The first start downloads DINOv2 (~350 MB). There is no hosted version for now (Gradio
+apps on Hugging Face Spaces need a paid plan); [`build_space.py`](scripts/build_space.py)
+assembles a ready-to-upload Space.
 
 ## Notebooks
 
-The analysis is documented step by step in Jupyter notebooks. Each one can be opened
-directly in Google Colab, where it downloads the data and installs the project itself.
+The analysis, step by step. Notebooks 01–06 open directly in Google Colab, where they download
+the data and install the project themselves.
 
-| Notebook | Description | |
+| Notebook | What it answers | |
 |---|---|---|
-| [01 · Data exploration](notebooks/01_data_exploration.ipynb) | Class imbalance, label quality, images per lesion (data leakage), patient demographics | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/martinamorales/skin-lesion-triage/blob/main/notebooks/01_data_exploration.ipynb) |
-| [02 · Embeddings](notebooks/02_embeddings.ipynb) | Turn every image into a vector with two frozen foundation models (DINOv2, BiomedCLIP); needs a GPU | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/martinamorales/skin-lesion-triage/blob/main/notebooks/02_embeddings.ipynb) |
-| [03 · Baseline classifier](notebooks/03_baseline.ipynb) | Logistic regression on the embeddings: regularisation chosen on validation, balanced accuracy, per-class recall, confusion matrices | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/martinamorales/skin-lesion-triage/blob/main/notebooks/03_baseline.ipynb) |
-| [04 · Calibration](notebooks/04_calibration.ipynb) | Is the model's confidence trustworthy? Reliability diagrams, ECE, temperature scaling, and a prior shift that makes the melanoma probability honest | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/martinamorales/skin-lesion-triage/blob/main/notebooks/04_calibration.ipynb) |
-| [05 · Knowing when to defer](notebooks/05_selective_prediction.ipynb) | Risk-coverage curves, and a referral rule on the probability of cancer that catches 95% of cancers while clearing about half of the lesions | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/martinamorales/skin-lesion-triage/blob/main/notebooks/05_selective_prediction.ipynb) |
-| [06 · Final evaluation](notebooks/06_final_evaluation.ipynb) | The frozen system evaluated once on the untouched test split: validation vs. test with lesion-level bootstrap intervals, cancers caught and missed by type | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/martinamorales/skin-lesion-triage/blob/main/notebooks/06_final_evaluation.ipynb) |
-| [07 · External validation](notebooks/07_external_validation.ipynb) | The frozen system in another hospital (BCN20000): pre-registered outcomes, unseen cancer types, prevalence analysis, and why the referral workload rises | local only (needs the BCN20000 images and embeddings) |
+| [01 · Data exploration](notebooks/01_data_exploration.ipynb) | Class imbalance, label quality, images per lesion (data leakage), patients | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/martinamorales/skin-lesion-triage/blob/main/notebooks/01_data_exploration.ipynb) |
+| [02 · Embeddings](notebooks/02_embeddings.ipynb) | Every image as a vector, with two frozen foundation models (DINOv2, BiomedCLIP); needs a GPU | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/martinamorales/skin-lesion-triage/blob/main/notebooks/02_embeddings.ipynb) |
+| [03 · Baseline classifier](notebooks/03_baseline.ipynb) | Logistic regression: regularisation chosen on validation, per-class recall, confusion matrices | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/martinamorales/skin-lesion-triage/blob/main/notebooks/03_baseline.ipynb) |
+| [04 · Calibration](notebooks/04_calibration.ipynb) | Is the model's confidence trustworthy? Reliability diagrams, ECE, temperature scaling, prior shift | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/martinamorales/skin-lesion-triage/blob/main/notebooks/04_calibration.ipynb) |
+| [05 · Knowing when to defer](notebooks/05_selective_prediction.ipynb) | Risk–coverage curves, and a referral rule that catches 95% of cancers while clearing about half of the lesions | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/martinamorales/skin-lesion-triage/blob/main/notebooks/05_selective_prediction.ipynb) |
+| [06 · Final evaluation](notebooks/06_final_evaluation.ipynb) | The frozen system, once, on the untouched test split, with lesion-level bootstrap intervals | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/martinamorales/skin-lesion-triage/blob/main/notebooks/06_final_evaluation.ipynb) |
+| [07 · External validation](notebooks/07_external_validation.ipynb) | The frozen system in another hospital: unseen cancer types, prevalence analysis, why the workload rises | local only (needs the BCN20000 images and embeddings) |
 
-To run them locally instead: `uv sync --group notebooks`, then open the notebook in
-VS Code or Jupyter.
+To run them locally: `uv sync --group notebooks`, then open them in VS Code or Jupyter.
 
-## Data
+## Repository structure
 
-Datasets are **not** included in this repository. See [`data/README.md`](data/README.md)
-for download instructions.
+```
+src/skin_lesion_triage/   the package
+  download.py, isic.py      reproducible downloads (HAM10000, BCN20000 from the ISIC Archive)
+  splits.py                 train / validation / test split by lesion
+  encoders.py, embeddings.py  frozen DINOv2 and BiomedCLIP encoders (DINOv2 pinned to one version)
+  baseline.py               logistic regression on the embeddings
+  calibration.py            temperature scaling, prior shift, reliability curves, ECE
+  selective.py, bootstrap.py  referral rule, risk–coverage, Wilson and lesion-bootstrap intervals
+  frozen.py, portable.py    the frozen system, and its pickle-free JSON export
+  predict.py, demo_text.py  image -> decision pipeline and the demo's wording
+configs/                  frozen settings and the pre-registered external validation plan
+scripts/                  freeze, export, embed BCN20000, check the demo pipeline, build the Space
+notebooks/                the analysis (01–07)
+models/triage_v1.json     the exported system used by the demo
+examples/                 six test images for the demo, with attribution
+tests/                    172 tests, run by CI on every pull request
+app.py                    the Gradio demo
+```
+
+## Data and licenses
+
+| Component | License |
+|---|---|
+| Code in this repository | [MIT](LICENSE) |
+| Trained model ([`models/`](models/)) and example images ([`examples/`](examples/)) | **Non-commercial use only**, with attribution, as required by the HAM10000 license (CC BY-NC 4.0) |
+| HAM10000 (training and test data) | CC BY-NC 4.0; downloaded on demand, see [`data/README.md`](data/README.md) |
+| BCN20000 (external validation) | CC BY-NC (ISIC Archive); downloaded on demand, not redistributed |
+
+Datasets: Tschandl, Rosendahl & Kittler, *The HAM10000 dataset*, Sci. Data 5, 180161 (2018),
+[doi:10.1038/sdata.2018.161](https://doi.org/10.1038/sdata.2018.161); Hernández-Pérez et al.,
+*BCN20000: Dermoscopic lesions in the wild*, Sci. Data 11, 641 (2024),
+[doi:10.1038/s41597-024-03387-w](https://doi.org/10.1038/s41597-024-03387-w), via the
+[ISIC Archive](https://www.isic-archive.com).
 
 ## Disclaimer
 
-This is a research and educational project. It is **not** a medical device and must not
-be used for clinical diagnosis.
-
-## License
-
-[MIT](LICENSE)
+This is a research and educational project. It is **not** a medical device and must not be used
+for clinical diagnosis, screening or self-diagnosis. See the [model card](MODEL_CARD.md) for its
+intended use and limitations.
