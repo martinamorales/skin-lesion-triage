@@ -16,6 +16,9 @@ dependencies = [
 ]
 
 [dependency-groups]
+demo = [
+    "gradio>=6.33.0",
+]
 dev = ["pytest>=8"]
 embeddings = [
     "open-clip-torch>=4.2.2",

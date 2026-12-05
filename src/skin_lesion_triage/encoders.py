@@ -16,6 +16,10 @@ import numpy as np
 from PIL import Image
 
 DINOV2_MODEL = "facebook/dinov2-base"
+# Exact version (commit on the Hugging Face Hub) the HAM10000 and BCN20000 embeddings
+# were computed with. Pinning it means a later update of the model on the Hub cannot
+# silently change what the frozen classifier receives.
+DINOV2_REVISION = "f9e44c814b77203eaa57a6bdbbd535f21ede1415"
 BIOMEDCLIP_MODEL = "hf-hub:microsoft/BiomedCLIP-PubMedBERT_256-vit_base_patch16_224"
 
 
@@ -34,15 +38,20 @@ class DinoV2Encoder:
     The embedding is the model's summary token (CLS), 768 numbers for the base model.
     """
 
-    def __init__(self, model_name: str = DINOV2_MODEL, device: str | None = None) -> None:
+    def __init__(
+        self,
+        model_name: str = DINOV2_MODEL,
+        device: str | None = None,
+        revision: str | None = DINOV2_REVISION,
+    ) -> None:
         from transformers import AutoImageProcessor, AutoModel
 
         self.device = _pick_device(device)
         # The processor resizes, crops to 224x224 and normalises colours exactly as
         # the model saw images during its own training.
-        self.processor = AutoImageProcessor.from_pretrained(model_name)
+        self.processor = AutoImageProcessor.from_pretrained(model_name, revision=revision)
         # `.eval()` switches off training-only behaviour, so outputs are deterministic.
-        self.model = AutoModel.from_pretrained(model_name).to(self.device).eval()
+        self.model = AutoModel.from_pretrained(model_name, revision=revision).to(self.device).eval()
 
     def __call__(self, images: list[Image.Image]) -> np.ndarray:
         import torch

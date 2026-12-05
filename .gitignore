@@ -1,7 +1,10 @@
 # --- Data & model artifacts (never commit: large files, licensed/medical data) ---
 data/*
 !data/README.md
-models/
+models/*
+# Exception: the frozen triage system as plain numbers (146 KB, no images or patient data;
+# non-commercial like its training data, see MODEL_CARD.md). The demo needs it.
+!models/triage_v1.json
 outputs/
 *.npy
 *.npz
@@ -36,3 +39,6 @@ htmlcov/
 .idea/
 Thumbs.db
 .DS_Store
+
+# Hugging Face Space build (scripts/build_space.py)
+space/

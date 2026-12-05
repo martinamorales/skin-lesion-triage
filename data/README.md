@@ -28,7 +28,8 @@ data/ham10000/
 Re-running the command is safe: files that are already present and valid are skipped.
 
 **License:** [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)
-(non-commercial use only; redistribution is not allowed).
+(non-commercial use only, with attribution). The repository does not ship the dataset,
+except six test images used as demo examples ([`examples/`](../examples/README.md)).
 
 **Citation:**
 
