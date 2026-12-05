@@ -34,22 +34,55 @@ def _percent(p: float) -> str:
     return f"{100 * p:.1f}%" if p >= 0.001 else "< 0.1%"
 
 
+# The bar runs from 0 to BAR_MAX. On a 0-100% axis the 7.3% threshold would sit at the
+# left edge, and 5.0% vs. 7.3% (the missed melanoma example) would look the same.
+BAR_MAX = 0.40
+
+
+def bar_position(p: float) -> float:
+    """Where probability `p` falls on the bar, in % of its width (capped at the end)."""
+    return min(100.0, 100.0 * max(p, 0.0) / BAR_MAX)
+
+
+def decision_card(prediction: Prediction) -> str:
+    """The decision as an HTML card: headline, P(cancer) and a bar with the threshold line.
+
+    The styles (classes `decision`, `refer`, `clear`, ...) live in app.py. "Not referred"
+    is deliberately grey, not green: green would read as "healthy".
+    """
+    p, threshold = prediction.p_cancer, prediction.threshold
+    kind, headline = ("refer", "Refer to a dermatologist") if prediction.refer else ("clear", "Not referred")
+    # Past the end of the axis the bar is full; "overflow" draws an arrow so it reads "more".
+    fill = "fill overflow" if p > BAR_MAX else "fill"
+    return (
+        f'<div class="decision {kind}">'
+        f'<div class="headline">{headline}</div>'
+        f'<div class="numbers">Probability of cancer <b>{_percent(p)}</b> · '
+        f"referral threshold <b>{_percent(threshold)}</b></div>"
+        f'<div class="bar" role="img" aria-label="Probability of cancer {_percent(p)}, '
+        f'referral threshold {_percent(threshold)}">'
+        f'<div class="{fill}" style="width: {bar_position(p):.1f}%"></div>'
+        f'<div class="threshold" style="left: {bar_position(threshold):.1f}%"></div>'
+        f"</div>"
+        f'<div class="axis"><span>0%</span><span>{100 * BAR_MAX:.0f}%+</span></div>'
+        f"</div>"
+    )
+
+
 def describe(prediction: Prediction) -> str:
-    """The decision in words (Markdown)."""
+    """What the decision means, in words (Markdown). The headline is in `decision_card`."""
     numbers = (
-        f"Probability of cancer (melanoma, basal cell carcinoma or actinic keratosis / Bowen's): "
-        f"**{_percent(prediction.p_cancer)}**. The system refers every lesion at or above "
-        f"**{_percent(prediction.threshold)}**, a low bar chosen to catch about 95% of cancers."
+        f"The probability of cancer (melanoma, basal cell carcinoma or actinic keratosis / "
+        f"Bowen's) is **{_percent(prediction.p_cancer)}**. The system refers every lesion at or "
+        f"above **{_percent(prediction.threshold)}**, a low bar chosen to catch about 95% of cancers."
     )
     if prediction.refer:
         return (
-            "## Refer to a dermatologist\n\n"
             f"{numbers}\n\n"
             "Most referred lesions turn out not to be cancer: the rule refers generously so that "
             "few cancers are missed."
         )
     return (
-        "## Not referred\n\n"
         f"{numbers}\n\n"
         "This does not mean the lesion is benign. On the test images, about 1 in 65 images the "
         "system did not refer was a cancer, and 1 in 5 on images from another hospital."

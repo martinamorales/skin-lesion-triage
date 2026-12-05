@@ -7,8 +7,11 @@ referred must never be presented as benign.
 import pytest
 
 from skin_lesion_triage.demo_text import (
+    BAR_MAX,
     DIAGNOSIS_NAMES,
     WARNING,
+    bar_position,
+    decision_card,
     describe,
     probability_table,
 )
@@ -23,25 +26,69 @@ def prediction(refer, p_cancer, top="nv"):
     return Prediction(refer=refer, p_cancer=p_cancer, threshold=0.073, probabilities=probabilities)
 
 
-def test_referred_lesion_says_refer_and_shows_the_numbers():
+def test_referred_lesion_card_says_refer_and_shows_the_numbers():
+    card = decision_card(prediction(refer=True, p_cancer=0.412, top="mel"))
+
+    assert "Refer to a dermatologist" in card
+    assert 'class="decision refer"' in card
+    assert "41.2%" in card
+    assert "7.3%" in card
+
+
+def test_not_referred_card_has_its_own_style_and_never_says_benign():
+    card = decision_card(prediction(refer=False, p_cancer=0.021))
+
+    assert "Not referred" in card
+    assert 'class="decision clear"' in card
+    assert "benign" not in card.lower()
+
+
+def test_explanation_of_a_referral_shows_the_numbers():
     text = describe(prediction(refer=True, p_cancer=0.412, top="mel"))
 
-    assert "Refer to a dermatologist" in text
     assert "41.2%" in text
     assert "7.3%" in text
 
 
-def test_not_referred_lesion_is_never_called_benign():
+def test_explanation_of_a_non_referral_is_never_called_benign():
     text = describe(prediction(refer=False, p_cancer=0.021))
 
-    assert "Not referred" in text
     assert "does not mean" in text.lower()
     assert "benign" not in text.lower().replace("does not mean the lesion is benign", "")
+
+
+def test_bar_position_is_linear_up_to_the_axis_end_then_capped():
+    assert bar_position(0.0) == 0.0
+    assert bar_position(BAR_MAX / 2) == pytest.approx(50.0)
+    assert bar_position(BAR_MAX) == pytest.approx(100.0)
+    assert bar_position(0.9) == 100.0
+
+
+def test_bar_shows_the_value_and_the_threshold_where_they_fall():
+    card = decision_card(prediction(refer=False, p_cancer=0.05))
+
+    assert f"width: {bar_position(0.05):.1f}%" in card  # the filled part
+    assert f"left: {bar_position(0.073):.1f}%" in card  # the threshold line
+
+
+def test_bar_marks_values_beyond_the_axis_and_only_those():
+    # Above the end of the axis the bar is full: an "overflow" mark says the value is larger.
+    assert 'class="fill overflow"' in decision_card(prediction(refer=True, p_cancer=0.9))
+    assert 'class="fill"' in decision_card(prediction(refer=True, p_cancer=BAR_MAX))
+    assert "overflow" not in decision_card(prediction(refer=True, p_cancer=BAR_MAX))
+
+
+def test_bar_has_a_text_alternative():
+    # Screen readers cannot see a bar: the values go in an aria-label too.
+    card = decision_card(prediction(refer=True, p_cancer=0.412))
+    assert 'role="img"' in card
+    assert 'aria-label="Probability of cancer 41.2%, referral threshold 7.3%"' in card
 
 
 def test_small_probabilities_are_not_rounded_to_zero():
     # "0.0%" would read as "no chance at all".
     assert "0.0%" not in describe(prediction(refer=False, p_cancer=0.0004))
+    assert "0.0%" not in decision_card(prediction(refer=False, p_cancer=0.0004)).replace("left: 0.0%", "")
 
 
 def test_every_class_has_a_readable_name():
