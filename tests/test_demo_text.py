@@ -4,16 +4,22 @@ The text a person reads matters as much as the numbers: a lesion that is not
 referred must never be presented as benign.
 """
 
+import re
+
 import pytest
 
 from skin_lesion_triage.demo_text import (
     BAR_MAX,
     DIAGNOSIS_NAMES,
+    LIMITS,
     WARNING,
     bar_position,
     decision_card,
     describe,
-    probability_table,
+    example_labels,
+    outcome,
+    probability_bars,
+    result_card,
 )
 from skin_lesion_triage.predict import Prediction
 
@@ -30,24 +36,28 @@ def test_referred_lesion_card_says_refer_and_shows_the_numbers():
     card = decision_card(prediction(refer=True, p_cancer=0.412, top="mel"))
 
     assert "Refer to a dermatologist" in card
-    assert 'class="decision refer"' in card
     assert "41.2%" in card
     assert "7.3%" in card
 
 
-def test_not_referred_card_has_its_own_style_and_never_says_benign():
+def test_not_referred_card_never_calls_the_lesion_benign():
     card = decision_card(prediction(refer=False, p_cancer=0.021))
 
     assert "Not referred" in card
-    assert 'class="decision clear"' in card
-    assert "benign" not in card.lower()
+    assert "does not mean the lesion is benign" in card
+    assert "benign" not in card.lower().replace("does not mean the lesion is benign", "")
 
 
-def test_explanation_of_a_referral_shows_the_numbers():
+def test_the_decision_sets_the_style_of_the_result():
+    assert 'class="result refer"' in result_card(prediction(refer=True, p_cancer=0.4), "x.jpg")
+    assert 'class="result clear"' in result_card(prediction(refer=False, p_cancer=0.02), "x.jpg")
+
+
+def test_explanation_of_a_referral_states_the_rule_and_that_most_are_not_cancer():
     text = describe(prediction(refer=True, p_cancer=0.412, top="mel"))
 
-    assert "41.2%" in text
     assert "7.3%" in text
+    assert "not to be cancer" in text
 
 
 def test_explanation_of_a_non_referral_is_never_called_benign():
@@ -87,40 +97,82 @@ def test_bar_has_a_text_alternative():
 
 def test_small_probabilities_are_not_rounded_to_zero():
     # "0.0%" would read as "no chance at all".
-    assert "0.0%" not in describe(prediction(refer=False, p_cancer=0.0004))
-    assert "0.0%" not in decision_card(prediction(refer=False, p_cancer=0.0004)).replace("left: 0.0%", "")
+    card = decision_card(prediction(refer=False, p_cancer=0.0004))
+    assert "Probability of cancer: <b>&lt; 0.1%</b>" in card
 
 
 def test_every_class_has_a_readable_name():
     assert set(DIAGNOSIS_NAMES) == set(CLASSES)
 
 
-def test_probability_table_lists_every_diagnosis_most_likely_first():
-    table = probability_table(prediction(refer=True, p_cancer=0.5, top="bkl"))
-    rows = [line for line in table.splitlines() if line.startswith("| ") and line.rstrip().endswith("% |")]
+def bar_rows(html):
+    return re.findall(r'<div class="row.*?</span></div>', html)
+
+
+def test_probability_bars_list_every_diagnosis_most_likely_first():
+    rows = bar_rows(probability_bars(prediction(refer=True, p_cancer=0.5, top="bkl")))
 
     assert len(rows) == len(CLASSES)
     assert "Benign keratosis" in rows[0]
     assert "60.0%" in rows[0]
 
 
-def test_probability_table_marks_the_cancer_types():
-    table = probability_table(prediction(refer=True, p_cancer=0.5))
-    marked = [line for line in table.splitlines() if "cancer" in line.lower() and "%" in line]
+def test_probability_bars_mark_exactly_the_cancer_types_in_words_and_style():
+    rows = bar_rows(probability_bars(prediction(refer=True, p_cancer=0.5)))
+    in_words = {r for r in rows if "counted as cancer" in r}
 
-    assert {name for name in ["Melanoma", "Basal cell carcinoma", "Actinic keratosis"]
-            if any(name in line for line in marked)} == {"Melanoma", "Basal cell carcinoma", "Actinic keratosis"}
-    assert not any("nevus" in line.lower() for line in marked)
-
-
-def test_probability_table_does_not_present_a_diagnosis():
-    # The 7-class diagnosis is unreliable: no headline, and the table says so.
-    table = probability_table(prediction(refer=True, p_cancer=0.5)).lower()
-    assert not table.lstrip().startswith("#")
-    assert "not a diagnosis" in table
+    assert in_words == {r for r in rows if 'class="row cancer"' in r}
+    assert len(in_words) == 3
+    for name in ["Melanoma", "Basal cell carcinoma", "Actinic keratosis"]:
+        assert any(name in r for r in in_words)
 
 
-def test_warning_states_the_main_limits():
-    text = WARNING.lower()
-    assert "not a medical device" in text
-    assert "dermoscop" in text
+def test_probability_bars_do_not_present_a_diagnosis():
+    # The 7-class diagnosis is unreliable: no headline, and the text says so.
+    html = probability_bars(prediction(refer=True, p_cancer=0.5)).lower()
+    assert "<h" not in html
+    assert "not a diagnosis" in html
+
+
+@pytest.mark.parametrize(
+    ("diagnosis", "refer", "expected"),
+    [
+        ("mel", True, "Correctly referred"),
+        ("mel", False, "missed"),
+        ("akiec", False, "missed"),
+        ("nv", True, "false alarm"),
+        ("nv", False, "Correctly not referred"),
+    ],
+)
+def test_outcome_says_whether_the_decision_was_right(diagnosis, refer, expected):
+    assert expected in outcome(diagnosis, refer)
+
+
+def test_confirmed_diagnosis_is_shown_only_when_known():
+    p = prediction(refer=False, p_cancer=0.05)
+
+    assert "Confirmed diagnosis: Melanoma." in result_card(p, "x.jpg", diagnosis="mel")
+    assert "Confirmed diagnosis" not in result_card(p, "x.jpg")  # an uploaded image
+
+
+def test_result_repeats_the_warning_and_starts_with_the_details_closed():
+    # MODEL_CARD.md: the warning goes next to the result, not only at the top of the page.
+    card = result_card(prediction(refer=True, p_cancer=0.4), "x.jpg")
+    visible = card[: card.index('<div class="more">')]
+
+    assert "not a medical device" in visible
+    assert "<details open" not in card
+
+
+def test_example_labels_number_repeated_diagnoses_and_do_not_reveal_the_decision():
+    labels = example_labels(["mel", "mel", "bcc", "nv"])
+
+    assert labels == ["Melanoma 1", "Melanoma 2", "Basal cell carcinoma", "Mole"]
+
+
+def test_warning_and_limits_state_the_main_limits():
+    assert "not a medical device" in WARNING.lower()
+    assert "not phone photos" in WARNING
+    assert "not clinically validated" in LIMITS
+    assert "another hospital" in LIMITS
+    assert "MODEL_CARD.md" in LIMITS

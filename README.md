@@ -5,7 +5,7 @@
 
 [![CI](https://github.com/martinamorales/skin-lesion-triage/actions/workflows/ci.yml/badge.svg)](https://github.com/martinamorales/skin-lesion-triage/actions/workflows/ci.yml)
 ![Python 3.12 | 3.14](https://img.shields.io/badge/python-3.12%20%7C%203.14-blue)
-![Tests: 172](https://img.shields.io/badge/tests-172-brightgreen)
+![Tests: 187](https://img.shields.io/badge/tests-187-brightgreen)
 [![Model card](https://img.shields.io/badge/model%20card-read-orange)](MODEL_CARD.md)
 ![License: code MIT, model CC BY-NC](https://img.shields.io/badge/license-code%20MIT%20%7C%20model%20CC%20BY--NC-lightgrey)
 
@@ -22,7 +22,7 @@
 - **In another hospital** (BCN20000, Barcelona, 17,790 images): **94.0% of cancers referred**,
   but it referred **84% of all images**: the model separates cancers from benign lesions worse
   there (AUC 0.90 → 0.78). Reported as the main limitation, not hidden.
-- **Engineering.** Every setting frozen and committed before each evaluation, 172 tests with
+- **Engineering.** Every setting frozen and committed before each evaluation, 187 tests with
   CI, a [model card](MODEL_CARD.md), and a local demo built on a portable, pickle-free model.
 
 ## How it works
@@ -94,21 +94,25 @@ images to re-fit and re-check it first. Details: [notebook 07](notebooks/07_exte
 
 ## Try it
 
-Requires [uv](https://docs.astral.sh/uv/).
+The demo runs on your own computer; there is no hosted version. Requires
+[uv](https://docs.astral.sh/uv/).
 
 ```bash
 git clone https://github.com/martinamorales/skin-lesion-triage.git
 cd skin-lesion-triage
 uv sync                                                # environment and dependencies
-uv run pytest                                          # 172 tests
-uv run --group embeddings --group demo python app.py   # demo at http://127.0.0.1:7860
+uv run pytest                                          # run the tests
+uv run --group embeddings --group demo python app.py   # start the demo on your computer
 ```
+
+Once it prints `Running on local URL`, open http://127.0.0.1:7860 in your browser. The first
+start downloads DINOv2 (~350 MB), and starting can take several minutes on a computer with
+little memory.
 
 The demo offers six example images from the test split, drawn at random within six groups,
 mistakes included ([`examples/`](examples/README.md)), or you can upload your own dermoscopic
-image. The first start downloads DINOv2 (~350 MB). There is no hosted version for now (Gradio
-apps on Hugging Face Spaces need a paid plan); [`build_space.py`](scripts/build_space.py)
-assembles a ready-to-upload Space.
+image. To host it, [`build_space.py`](scripts/build_space.py) assembles a ready-to-upload
+Hugging Face Space (Gradio apps there need a paid plan).
 
 ## Notebooks
 
@@ -144,8 +148,8 @@ scripts/                  freeze, export, embed BCN20000, check the demo pipelin
 notebooks/                the analysis (01–07)
 models/triage_v1.json     the exported system used by the demo
 examples/                 six test images for the demo, with attribution
-tests/                    172 tests, run by CI on every pull request
-app.py                    the Gradio demo
+tests/                    187 tests, run by CI on every pull request
+app.py, demo.css          the Gradio demo and its styles
 ```
 
 ## Data and licenses
