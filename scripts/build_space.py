@@ -2,7 +2,7 @@
 
     uv run python scripts/build_space.py
 
-A Space is its own git repository with its own layout: app.py at the root, the
+A Space is its own git repository with its own layout: app.py and demo.css at the root, the
 package next to it, a requirements.txt, and a README.md whose header configures
 the Space. This script builds that folder from this repository, so there is a
 single source of truth; library versions are copied from uv.lock, so the Space
@@ -32,7 +32,8 @@ def main() -> None:
         shutil.rmtree(OUT)
     OUT.mkdir()
 
-    shutil.copyfile("app.py", OUT / "app.py")
+    for name in ["app.py", "demo.css"]:
+        shutil.copyfile(name, OUT / name)
     shutil.copytree("src/skin_lesion_triage", OUT / "skin_lesion_triage",
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     (OUT / "models").mkdir()
