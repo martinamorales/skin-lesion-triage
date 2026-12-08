@@ -8,8 +8,8 @@ It refits the chosen pipeline on the **training split only** (no validation or
 test images are used) and writes `configs/frozen_config.json`: the classifier
 setting, the class prior, the temperature and the referral threshold, at full
 precision, plus SHA-256 fingerprints of the input files. Committing that file
-before the evaluation notebook exists proves in the git history that nothing was
-tuned on test (a "pre-registration").
+before the evaluation notebook exists records that nothing was tuned on test (a
+"pre-registration"). The original commit is 974926b, in pull request #9.
 
 Decisions that come from earlier notebooks (with the validation split):
     * DINOv2 embeddings, logistic regression with C = 0.01   (notebook 03)
