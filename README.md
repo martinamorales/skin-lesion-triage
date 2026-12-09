@@ -1,7 +1,7 @@
 # Skin Lesion Triage
 
-> A dermoscopy triage system that knows when to defer to a dermatologist, evaluated like a
-> clinical study: pre-registered, on held-out lesions and in another hospital.
+> A dermoscopy triage system that decides which skin lesions a dermatologist should see,
+> evaluated like a clinical study: pre-registered, on held-out lesions and in another hospital.
 
 [![CI](https://github.com/martinamorales/skin-lesion-triage/actions/workflows/ci.yml/badge.svg)](https://github.com/martinamorales/skin-lesion-triage/actions/workflows/ci.yml)
 ![Python 3.12 | 3.14](https://img.shields.io/badge/python-3.12%20%7C%203.14-blue)
@@ -53,7 +53,7 @@ flowchart LR
 | **Frozen foundation model** + a simple classifier | Strong features with little data and no GPU; DINOv2 beat BiomedCLIP on validation (balanced accuracy 71% vs. 66%) |
 | **Calibrate** before deciding | Balanced class weights inflated the melanoma probability (18.5% on average for an 11% class); a threshold needs honest probabilities |
 | **Triage, not diagnosis** | The 7-class diagnosis is unreliable (62% balanced accuracy on test); a low referral threshold is far more robust |
-| **Pre-registration** | Settings ([`frozen_config.json`](configs/frozen_config.json)) and the external validation plan were committed before the test split and BCN20000 were looked at; the git history is the proof |
+| **Pre-registration** | Settings ([`frozen_config.json`](configs/frozen_config.json)) and the external validation plan were committed before the test split and BCN20000 were evaluated. Pull requests are squashed into `main`, so the order is visible in their original commits: [`974926b`](https://github.com/martinamorales/skin-lesion-triage/commit/974926bba222df6cf43089ab104d0d0bcdf38bd5) in [PR #9](https://github.com/martinamorales/skin-lesion-triage/pull/9/commits) and [`61792e6`](https://github.com/martinamorales/skin-lesion-triage/commit/61792e6d99a214c243cf41fab9cb93f101ec5f1e) in [PR #10](https://github.com/martinamorales/skin-lesion-triage/pull/10/commits) |
 | **Portable model, no pickle** | The demo loads [`triage_v1.json`](models/triage_v1.json) (146 KB of plain numbers) with numpy only; it reproduces the frozen system's decisions exactly |
 
 ## Results
@@ -125,7 +125,7 @@ the data and install the project themselves.
 | [02 · Embeddings](notebooks/02_embeddings.ipynb) | Every image as a vector, with two frozen foundation models (DINOv2, BiomedCLIP); needs a GPU | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/martinamorales/skin-lesion-triage/blob/main/notebooks/02_embeddings.ipynb) |
 | [03 · Baseline classifier](notebooks/03_baseline.ipynb) | Logistic regression: regularisation chosen on validation, per-class recall, confusion matrices | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/martinamorales/skin-lesion-triage/blob/main/notebooks/03_baseline.ipynb) |
 | [04 · Calibration](notebooks/04_calibration.ipynb) | Is the model's confidence trustworthy? Reliability diagrams, ECE, temperature scaling, prior shift | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/martinamorales/skin-lesion-triage/blob/main/notebooks/04_calibration.ipynb) |
-| [05 · Knowing when to defer](notebooks/05_selective_prediction.ipynb) | Risk–coverage curves, and a referral rule that catches 95% of cancers while clearing about half of the lesions | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/martinamorales/skin-lesion-triage/blob/main/notebooks/05_selective_prediction.ipynb) |
+| [05 · Knowing when to defer](notebooks/05_selective_prediction.ipynb) | Risk–coverage curves, and a referral rule that catches 95% of cancers while clearing about half of the images | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/martinamorales/skin-lesion-triage/blob/main/notebooks/05_selective_prediction.ipynb) |
 | [06 · Final evaluation](notebooks/06_final_evaluation.ipynb) | The frozen system, once, on the untouched test split, with lesion-level bootstrap intervals | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/martinamorales/skin-lesion-triage/blob/main/notebooks/06_final_evaluation.ipynb) |
 | [07 · External validation](notebooks/07_external_validation.ipynb) | The frozen system in another hospital: unseen cancer types, prevalence analysis, why the workload rises | local only (needs the BCN20000 images and embeddings) |
 
@@ -148,7 +148,7 @@ scripts/                  freeze, export, embed BCN20000, check the demo pipelin
 notebooks/                the analysis (01–07)
 models/triage_v1.json     the exported system used by the demo
 examples/                 six test images for the demo, with attribution
-tests/                    187 tests, run by CI on every pull request
+tests/                    187 tests; CI runs 185 on every pull request (2 need PyTorch)
 app.py, demo.css          the Gradio demo and its styles
 ```
 

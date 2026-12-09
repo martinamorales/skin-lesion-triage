@@ -9,7 +9,7 @@ Two complementary views:
 * **Safety triage.** Refer every lesion whose probability of being a cancer is
   above a threshold. `threshold_for_sensitivity` picks the threshold that
   catches a target share of the cancers, and `referral_report` measures what
-  that costs (share of lesions referred) and how many cancers slip through,
+  that costs (share of cases referred) and how many cancers slip through,
   with a confidence interval (`wilson_interval`).
 """
 

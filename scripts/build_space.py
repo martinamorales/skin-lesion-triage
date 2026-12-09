@@ -56,7 +56,7 @@ python_version: "{PYTHON_VERSION}"
 app_file: app.py
 pinned: false
 license: cc-by-nc-4.0
-short_description: Research demo of an uncertainty-aware dermoscopy triage
+short_description: Research demo of a calibrated dermoscopy triage system
 ---
 
 # Skin lesion triage (research demo)

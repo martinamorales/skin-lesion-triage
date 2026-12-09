@@ -24,14 +24,15 @@ nobody uses it for something it was never shown to do. This one follows the stru
      **refer if P(melanoma) + P(basal cell carcinoma) + P(actinic keratosis / Bowen's) ≥ 0.0730**.
      The threshold was chosen on the training split to catch 95% of cancers.
 - **Version.** Every setting is in [`configs/frozen_config.json`](configs/frozen_config.json),
-  committed (`974926b`) before the test split was looked at.
+  committed ([`974926b`](https://github.com/martinamorales/skin-lesion-triage/commit/974926bba222df6cf43089ab104d0d0bcdf38bd5), in [PR #9](https://github.com/martinamorales/skin-lesion-triage/pull/9/commits))
+  before the test split was evaluated.
 - **Author.** Martina Morales, 2026. **Code license:** MIT. **Model license:** see
   [Licenses](#licenses): the trained model inherits the **non-commercial** terms of its data.
 
 ## Intended use
 
-- Showing, in a portfolio and for teaching, how a classifier can **know when to defer** to a
-  human: calibrated probabilities, a referral rule chosen for a target sensitivity, and a
+- Showing, in a portfolio and for teaching, how a classifier can **decide which cases to refer**
+  to a human: calibrated probabilities, a referral rule chosen for a target sensitivity, and a
   pre-registered evaluation on held-out and external data.
 - Research on uncertainty, calibration and distribution shift in dermoscopy.
 
@@ -127,7 +128,7 @@ Details: [notebook 07](notebooks/07_external_validation.ipynb).
 
 ## Room for improvement
 
-This is version 1 of a project in progress. The evaluation points to clear next steps:
+This is version 1. The evaluation points to clear next steps:
 
 - **Train on more than one hospital.** Fitting the classifier on images from several sites
   (e.g. HAM10000 together with part of BCN20000) should make it depend less on one site's
